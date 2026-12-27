@@ -1,4 +1,4 @@
-name: Build EasyBrowser v2.7.1 Android 5 x86
+name: Build EasyBrowser v2.7.1 Full x86 APK
 
 on:
   workflow_dispatch:
@@ -23,26 +23,30 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Force x86 ABI and prepare gradlew
+      - name: Embed full x86 GeckoView engine and disable shrinking
         run: |
           rm -f local.properties
           chmod +x gradlew
           sed -i 's/minSdk = 21/minSdk = 21\n        ndk { abiFilters "x86" }/' app/build.gradle
+          sed -i 's/org.mozilla.geckoview:geckoview:/org.mozilla.geckoview:geckoview-x86:/g' app/build.gradle
+          sed -i 's/minifyEnabled = true/minifyEnabled = false/' app/build.gradle
+          sed -i 's/shrinkResources = true/shrinkResources = false/' app/build.gradle
 
       - name: Build Unsigned Release APK
         run: ./gradlew assembleRelease
 
-      - name: Sign Release APK
+      - name: Verify x86 Engine Inside APK and Sign
         run: |
+          unzip -l app/build/outputs/apk/release/app-release-unsigned.apk | grep "lib/x86/libxul.so"
           keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias mykey -storepass android -keypass android -dname "CN=EasyBrowser, OU=Dev, O=EasyBrowser, L=Taipei, S=Taiwan, C=TW"
           APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -n 1)
-          $APKSIGNER sign --ks release.jks --ks-pass pass:android --key-pass pass:android --out app/build/outputs/apk/release/EasyBrowser-v2.7.1-Android5-x86-signed.apk app/build/outputs/apk/release/app-release-unsigned.apk
+          $APKSIGNER sign --ks release.jks --ks-pass pass:android --key-pass pass:android --out app/build/outputs/apk/release/EasyBrowser-v2.7.1-Android5-Full-x86-signed.apk app/build/outputs/apk/release/app-release-unsigned.apk
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v2.7.1-android5-x86
-          name: EasyBrowser v2.7.1 x86 (Android 5.0+)
+          tag_name: v2.7.1-android5-full-x86
+          name: EasyBrowser v2.7.1 Full x86 (Android 5.0+)
           body: |
-            基於 commit (4bbbc7e) 編譯的已簽署 x86 Release APK，支援 Android 5.0 (API 21) 及以上版本。
-          files: app/build/outputs/apk/release/EasyBrowser-v2.7.1-Android5-x86-signed.apk
+            完整封裝 GeckoView x86 引擎 (libxul.so) 的已簽署 Release APK，支援 Android 5.0 (API 21) 及以上 x86 裝置。
+          files: app/build/outputs/apk/release/EasyBrowser-v2.7.1-Android5-Full-x86-signed.apk
