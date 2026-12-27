@@ -1,0 +1,48 @@
+name: Build EasyBrowser v2.7.1 Android 5 x86
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main ]
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout specific commit (v2.7.1 with Android 5.0 support)
+        uses: actions/checkout@v4
+        with:
+          repository: rajpakira24/EasyBrowser
+          ref: 4bbbc7ee781e0873afc174c8718697dadbcc1527
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Force x86 ABI and prepare gradlew
+        run: |
+          rm -f local.properties
+          chmod +x gradlew
+          sed -i 's/minSdk = 21/minSdk = 21\n        ndk { abiFilters "x86" }/' app/build.gradle
+
+      - name: Build Unsigned Release APK
+        run: ./gradlew assembleRelease
+
+      - name: Sign Release APK
+        run: |
+          keytool -genkey -v -keystore release.jks -keyalg RSA -keysize 2048 -validity 10000 -alias mykey -storepass android -keypass android -dname "CN=EasyBrowser, OU=Dev, O=EasyBrowser, L=Taipei, S=Taiwan, C=TW"
+          APKSIGNER=$(find $ANDROID_HOME/build-tools -name apksigner | sort -V | tail -n 1)
+          $APKSIGNER sign --ks release.jks --ks-pass pass:android --key-pass pass:android --out app/build/outputs/apk/release/EasyBrowser-v2.7.1-Android5-x86-signed.apk app/build/outputs/apk/release/app-release-unsigned.apk
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.7.1-android5-x86
+          name: EasyBrowser v2.7.1 x86 (Android 5.0+)
+          body: |
+            基於 commit (4bbbc7e) 編譯的已簽署 x86 Release APK，支援 Android 5.0 (API 21) 及以上版本。
+          files: app/build/outputs/apk/release/EasyBrowser-v2.7.1-Android5-x86-signed.apk
